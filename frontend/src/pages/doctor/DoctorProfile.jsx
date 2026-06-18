@@ -1,0 +1,149 @@
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import API from "../../api/axios";
+import Navbar from "../../components/common/Navbar";
+import { StethoscopeIcon, BriefcaseIcon, PhoneIcon, LocationIcon, DollarIcon, CheckIcon } from "../../components/common/Icons";
+
+const FIELDS = [
+  { name: "specialization", label: "Specialization", placeholder: "e.g. Cardiology", icon: StethoscopeIcon },
+  { name: "experience", label: "Experience (years)", placeholder: "e.g. 10", type: "number", icon: BriefcaseIcon },
+  { name: "fees", label: "Consultation Fees (₹)", placeholder: "e.g. 500", type: "number", icon: DollarIcon },
+  { name: "phone", label: "Phone Number", placeholder: "e.g. 9876543210", icon: PhoneIcon },
+  { name: "address", label: "Clinic Address", placeholder: "e.g. 123 Main St, Hyderabad", icon: LocationIcon },
+];
+
+const DoctorProfile = () => {
+  const [profile, setProfile] = useState(null);
+  const [formData, setFormData] = useState({ specialization: "", experience: "", fees: "", phone: "", address: "" });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  useEffect(() => {
+    const fetchProfile = async () => {
+      try {
+        const { data } = await API.get("/doctors/my-profile");
+        setProfile(data);
+        setFormData({
+          specialization: data.specialization || "",
+          experience: data.experience || "",
+          fees: data.fees || "",
+          phone: data.phone || "",
+          address: data.address || "",
+        });
+      } catch (err) {
+        // No profile yet
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchProfile();
+  }, []);
+
+  const handleChange = (e) => {
+    setFormData({ ...formData, [e.target.name]: e.target.value });
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setError("");
+    setSuccess("");
+    try {
+      if (profile) {
+        await API.put("/doctors/profile", formData);
+      } else {
+        await API.post("/doctors/profile", formData);
+      }
+      setSuccess("Profile saved successfully!");
+      setTimeout(() => setSuccess(""), 3000);
+    } catch (err) {
+      setError(err.response?.data?.message || "Failed to save profile.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="page-wrapper">
+        <Navbar />
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: "6rem 0" }}>
+          <div className="spinner" style={{ width: 40, height: 40, borderWidth: 3 }} />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="page-wrapper">
+      <Navbar />
+      <div className="page-content-sm">
+        <h1 style={{ fontSize: "1.75rem", fontWeight: 800, color: "var(--gray-900)", letterSpacing: "-0.02em", marginBottom: "0.4rem" }}>
+          {profile ? "Update Profile" : "Set Up Your Profile"}
+        </h1>
+        <p style={{ color: "var(--gray-500)", marginBottom: "2rem" }}>
+          {profile ? "Keep your profile details up to date for patients." : "Complete your profile to start accepting appointments."}
+        </p>
+
+        <div className="card">
+          <div style={{ height: 5, background: "linear-gradient(90deg, var(--primary), var(--accent))" }} />
+          <div style={{ padding: "2rem" }}>
+            <form onSubmit={handleSubmit} id="doctor-profile-form" style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
+              {FIELDS.map((field) => {
+                const Icon = field.icon;
+                return (
+                  <div key={field.name} className="form-group">
+                    <label className="form-label" htmlFor={`field-${field.name}`}>{field.label}</label>
+                    <div style={{ position: "relative" }}>
+                      <div style={{ position: "absolute", left: "0.875rem", top: "50%", transform: "translateY(-50%)", pointerEvents: "none", display: "flex", alignItems: "center" }}>
+                        <Icon size={16} color="var(--gray-400)" />
+                      </div>
+                      <input
+                        id={`field-${field.name}`}
+                        type={field.type || "text"}
+                        name={field.name}
+                        value={formData[field.name]}
+                        onChange={handleChange}
+                        placeholder={field.placeholder}
+                        required
+                        className="form-input"
+                        style={{ paddingLeft: "2.75rem" }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+
+              {error && <div className="alert alert-error">{error}</div>}
+              {success && (
+                <div className="alert alert-success" style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                  <CheckIcon size={16} color="var(--success)" strokeWidth={3} />
+                  {success}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={saving}
+                className="btn btn-primary"
+                id="save-profile-btn"
+                style={{ width: "100%", padding: "0.875rem", fontSize: "1rem" }}
+              >
+                {saving ? (
+                  <span style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                    <span className="spinner" style={{ width: 18, height: 18, borderWidth: 2 }} />
+                    Saving...
+                  </span>
+                ) : profile ? "Update Profile" : "Save Profile"}
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default DoctorProfile;
