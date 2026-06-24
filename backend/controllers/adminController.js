@@ -72,4 +72,16 @@ const getAllAppointments = async (req, res) => {
   }
 };
 
-module.exports = { getAllUsers, deleteUser, approveDoctor, rejectDoctor, getAllAppointments };
+// @route  GET /api/admin/doctors
+// @access Admin only
+const getAllDoctorsAdmin = async (req, res) => {
+  try {
+    const doctors = await Doctor.find().populate('user', 'name email isApproved');
+    const validDoctors = doctors.filter((d) => d.user !== null);
+    res.json(validDoctors);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+module.exports = { getAllUsers, deleteUser, approveDoctor, rejectDoctor, getAllAppointments, getAllDoctorsAdmin };

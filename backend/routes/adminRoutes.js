@@ -6,10 +6,12 @@ const {
   approveDoctor,
   rejectDoctor,
   getAllAppointments,
+  getAllDoctorsAdmin,
 } = require('../controllers/adminController');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
 
 router.get('/users', protect, authorizeRoles('admin'), getAllUsers);
+router.get('/doctors', protect, authorizeRoles('admin'), getAllDoctorsAdmin);
 router.delete('/users/:id', protect, authorizeRoles('admin'), deleteUser);
 router.put('/doctors/:id/approve', protect, authorizeRoles('admin'), approveDoctor);
 router.put('/doctors/:id/reject', protect, authorizeRoles('admin'), rejectDoctor);

@@ -12,7 +12,7 @@ const ManageDoctors = () => {
   useEffect(() => {
     const fetchDoctors = async () => {
       try {
-        const { data } = await API.get("/doctors");
+        const { data } = await API.get("/admin/doctors");
         setDoctors(data);
       } catch (err) {
         console.error(err);
