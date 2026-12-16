@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import {
@@ -17,6 +18,32 @@ const Navbar = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
+  const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const nav = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const closeOutside = (event: Event) => {
+      if (!nav.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const wide = window.matchMedia("(min-width: 901px)");
+    const close = () => setOpen(false);
+    wide.addEventListener("change", close);
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("focusin", closeOutside);
+    return () => {
+      wide.removeEventListener("change", close);
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("focusin", closeOutside);
+    };
+  }, [open]);
+
+  const go = (path: string) => {
+    setOpen(false);
+    navigate(path);
+  };
+
   const handleLogout = () => {
     logout();
     navigate("/");
@@ -27,7 +54,8 @@ const Navbar = () => {
   const navBtn = (path: string, label: string, Icon: typeof HomeIcon) => (
     <button
       key={path}
-      onClick={() => navigate(path)}
+      aria-current={isActive(path) ? "page" : undefined}
+      onClick={() => go(path)}
       className={`nav-link${isActive(path) ? " active" : ""}`}
     >
       {Icon && <Icon size={16} />}
@@ -62,18 +90,53 @@ const Navbar = () => {
   );
 
   return (
-    <nav className="navbar">
+    <nav
+      className="navbar"
+      ref={nav}
+      aria-label="Main"
+      onKeyDown={(event) => {
+        if (open && event.key === "Escape") {
+          setOpen(false);
+          toggle.current?.focus();
+        }
+      }}
+    >
       <div className="navbar-inner">
         <button
           className="navbar-brand"
-          onClick={() => navigate(user ? `/${user.role}/dashboard` : "/")}
+          onClick={() => go(user ? `/${user.role}/dashboard` : "/")}
           style={{ background: "none", border: "none", cursor: "pointer" }}
         >
           <CrossPlusIcon size={22} color="var(--primary)" />
           Health<span>Book</span>
         </button>
 
-        <div className="navbar-links">
+        {user && (
+          <button
+            className="nav-toggle"
+            ref={toggle}
+            aria-expanded={open}
+            aria-controls="portal-links"
+            onClick={() => setOpen(!open)}
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 20 20"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path
+                d={open ? "M4 4L16 16M4 16L16 4" : "M2 4H18M2 10H18M2 16H18"}
+              />
+            </svg>
+            {open ? "Close" : "Menu"}
+          </button>
+        )}
+        <div id="portal-links" className="navbar-links">
           {user?.role === "patient" && patientLinks()}
           {user?.role === "doctor" && doctorLinks()}
           {user?.role === "admin" && adminLinks()}

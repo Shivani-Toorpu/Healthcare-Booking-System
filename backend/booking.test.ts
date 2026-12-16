@@ -297,3 +297,34 @@ it("rejects malformed authorization and prevents forged profile fields", async (
     })
     .expect(400);
 });
+
+it("returns actionable errors together and accepts zero years and fractional fees", async () => {
+  const doc = await register("validation", "doctor");
+  const save = () => api.put("/api/doctors/profile").set(doc.headers);
+  const result = await save()
+    .send({
+      phone: "-------",
+      experience: "-1.5",
+      fees: "5.555",
+      specialization: " ",
+      address: " ",
+    })
+    .expect(400);
+  expect(result.body.fields).toEqual({
+    phone: expect.stringContaining("digits"),
+    fees: expect.stringContaining("decimal"),
+    experience: expect.stringContaining("whole years"),
+    address: expect.stringContaining("clinic address"),
+    specialization: expect.stringContaining("specialization"),
+  });
+  expect(result.body.message).toBe(result.body.fields.specialization);
+  await save()
+    .send({
+      phone: "+91 9876543210",
+      experience: "0",
+      fees: "500.50",
+      specialization: "Dermatology",
+      address: "Clinic",
+    })
+    .expect(200);
+});

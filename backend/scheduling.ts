@@ -32,14 +32,14 @@ export const scheduleSchema = z
     breakEnd: time.or(z.literal("")),
   })
   .strict()
+  .refine((s) => s.start < s.end, "Choose an end time after the start time.")
   .refine(
     (s) =>
-      s.start < s.end &&
-      ((!s.breakStart && !s.breakEnd) ||
-        (s.start <= s.breakStart &&
-          s.breakStart < s.breakEnd &&
-          s.breakEnd <= s.end)),
-    "Check working hours and break times",
+      (!s.breakStart && !s.breakEnd) ||
+      (s.start <= s.breakStart &&
+        s.breakStart < s.breakEnd &&
+        s.breakEnd <= s.end),
+    "Set both break times within working hours, with the break ending after it starts.",
   )
   .refine(
     (s) => grid(s).length > 0,

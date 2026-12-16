@@ -23,7 +23,7 @@ const registration = login
       .min(8)
       .refine(
         (p) => Buffer.byteLength(p) <= 72,
-        "Use at most 72 password bytes",
+        "Shorten your password. Some characters, such as emoji, count more than once.",
       ),
   })
   .strict();
@@ -33,16 +33,41 @@ const profile = z
     phone: z
       .string()
       .trim()
-      .regex(/^[+0-9 ()-]{7,20}$/),
+      .regex(/^\+?[0-9 ()-]{7,20}$/)
+      .refine(
+        (value) => value.replace(/\D/g, "").length >= 7 && value.length <= 20,
+      ),
     address: z.string().trim().min(1).max(300),
     fees: z
-      .union([z.number(), z.string().regex(/^\d+(\.\d{1,2})?$/)])
+      .union([
+        z.number().multipleOf(0.01),
+        z.string().regex(/^\d+(\.\d{1,2})?$/),
+      ])
       .pipe(z.coerce.number<string | number>().min(0).max(1000000)),
     experience: z
       .union([z.number(), z.string().regex(/^\d+$/)])
       .pipe(z.coerce.number<string | number>().int().min(0).max(100)),
   })
   .strict();
+const fieldMessages: Record<string, string> = {
+  specialization: "Enter a specialization of up to 100 characters.",
+  address: "Enter a clinic address of up to 300 characters.",
+  phone:
+    "Enter at least 7 digits, using up to 20 characters. You can include a country code such as +91.",
+  experience: "Enter whole years of experience from 0 to 100.",
+  fees: "Enter a fee between ₹0 and ₹10,00,000 with up to two decimal places.",
+  email: "Enter a valid email address.",
+  name: "Enter your name using up to 100 characters.",
+  role: "Choose Patient or Doctor.",
+  duration: "Enter a whole number of minutes from 5 to 180.",
+  start: "Choose a start time.",
+  end: "Choose an end time.",
+  breakStart: "Choose a valid break start time.",
+  breakEnd: "Choose a valid break end time.",
+  time: "Select a valid appointment time.",
+  date: "Select a valid appointment date.",
+  notes: "Keep your note within 1,000 characters.",
+};
 const publicFields = "user specialization fees experience phone address";
 export function createApp(secret: string) {
   if (!secret) throw new Error("Set JWT_SECRET");
@@ -207,7 +232,26 @@ export function createApp(secret: string) {
   );
   const errors: ErrorRequestHandler = (err, _req, res, _next) => {
     if (err instanceof z.ZodError) {
-      res.status(400).json({ message: err.issues[0].message });
+      const fields: Record<string, string> = {};
+      for (const issue of err.issues) {
+        const key = String(issue.path[0] ?? "");
+        if (!key || Object.hasOwn(fields, key)) continue;
+        if (Object.hasOwn(fieldMessages, key)) fields[key] = fieldMessages[key];
+        else if (issue.code === "custom") fields[key] = issue.message;
+        else if (key === "password")
+          fields[key] = _req.path.endsWith("/register")
+            ? "Use at least 8 characters for your password."
+            : "Enter your password.";
+        else if (key === "days")
+          fields.days = "Select at least one working day.";
+      }
+      const first = err.issues[0];
+      const message =
+        Object.values(fields)[0] ??
+        (first.code === "custom"
+          ? first.message
+          : "Check your details and try again.");
+      res.status(400).json({ message, fields });
       return;
     }
     if (err instanceof jwt.JsonWebTokenError) {

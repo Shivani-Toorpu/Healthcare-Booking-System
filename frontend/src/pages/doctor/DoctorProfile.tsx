@@ -36,6 +36,7 @@ const FIELDS = [
   {
     name: "phone",
     label: "Phone Number",
+    type: "tel",
     placeholder: "e.g. 9876543210",
     icon: PhoneIcon,
   },
@@ -59,6 +60,7 @@ const DoctorProfile = () => {
     address: "",
   });
   const [loading, setLoading] = useState(true);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -86,11 +88,15 @@ const DoctorProfile = () => {
   }, []);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setErrors({ ...errors, [e.target.name]: "" });
+    setSuccess("");
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const form = e.currentTarget;
+    setErrors({});
     setSaving(true);
     setError("");
     setSuccess("");
@@ -103,7 +109,12 @@ const DoctorProfile = () => {
       setSuccess("Profile saved successfully!");
       setTimeout(() => setSuccess(""), 3000);
     } catch (err) {
-      setError(message(err) || "Failed to save profile.");
+      const fields = isAxiosError(err) && err.response?.data?.fields;
+      const first = FIELDS.find(({ name }) => fields?.[name]);
+      if (first) {
+        setErrors(fields);
+        form.querySelector<HTMLInputElement>("#field-" + first.name)?.focus();
+      } else setError(message(err));
     } finally {
       setSaving(false);
     }
@@ -161,6 +172,7 @@ const DoctorProfile = () => {
           />
           <div style={{ padding: "2rem" }}>
             <form
+              noValidate
               onSubmit={handleSubmit}
               id="doctor-profile-form"
               style={{
@@ -201,17 +213,37 @@ const DoctorProfile = () => {
                         onChange={handleChange}
                         placeholder={field.placeholder}
                         required
+                        readOnly={saving}
+                        step={field.name === "fees" ? "0.01" : undefined}
+                        aria-invalid={!!errors[field.name]}
+                        aria-describedby={
+                          errors[field.name] ? "error-" + field.name : undefined
+                        }
                         className="form-input"
                         style={{ paddingLeft: "2.75rem" }}
                       />
                     </div>
+                    {errors[field.name] && (
+                      <small
+                        className="field-error"
+                        role="alert"
+                        id={"error-" + field.name}
+                      >
+                        {errors[field.name]}
+                      </small>
+                    )}
                   </div>
                 );
               })}
 
-              {error && <div className="alert alert-error">{error}</div>}
+              {error && (
+                <div role="alert" className="alert alert-error">
+                  {error}
+                </div>
+              )}
               {success && (
                 <div
+                  role="status"
                   className="alert alert-success"
                   style={{
                     display: "flex",
