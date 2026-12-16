@@ -11,6 +11,10 @@ import {
   future,
   scheduleSchema,
   generate,
+  instant,
+  overlaps,
+  visitLength,
+  type VisitWindow,
 } from "../scheduling";
 
 const router = Router();
@@ -43,8 +47,45 @@ async function view(d: Doc, day: string) {
     doctor: d._id,
     date: day,
     status: { $in: active },
-  }).distinct("time");
-  return availability(d, day, taken);
+  })
+    .select("time duration")
+    .lean();
+  return availability(
+    d,
+    day,
+    taken.map((a) => ({
+      time: a.time,
+      duration: a.duration ?? visitLength(d),
+    })),
+  );
+}
+
+// The patient's revision write in reserve serializes bookings across doctors.
+// Older appointments lack a duration. Resolve those against the original schedule.
+async function patientVisits(
+  patient: Account["_id"],
+  date: string,
+  moving?: mongoose.Types.ObjectId,
+): Promise<VisitWindow[]> {
+  const visits = await Appointment.find({
+    patient,
+    date,
+    status: { $in: active },
+    ...(moving ? { _id: { $ne: moving } } : {}),
+  })
+    .select("time duration doctor")
+    .lean();
+  const missing = visits.filter((v) => v.duration == null);
+  const doctors = missing.length
+    ? await Doctor.find({ _id: { $in: missing.map((v) => v.doctor) } })
+        .select("schedule")
+        .lean()
+    : [];
+  const lengths = new Map(doctors.map((d) => [String(d._id), visitLength(d)]));
+  return visits.map((v) => ({
+    time: v.time,
+    duration: v.duration ?? lengths.get(String(v.doctor)) ?? 30,
+  }));
 }
 const enabled = {
   role: "doctor" as const,
@@ -63,12 +104,26 @@ router.get("/doctors/:id/slots", async (req, res) => {
     403,
     "Doctor unavailable",
   );
-  const result = await view(d, date.parse(req.query.date));
-  res.json(
-    own
-      ? result
-      : { slots: result.slots.filter((s) => s.status === "available") },
-  );
+  const day = date.parse(req.query.date);
+  const result = await view(d, day);
+  if (own) return res.json(result);
+  const moving = req.query.move
+    ? await Appointment.findOne({
+        _id: id.parse(req.query.move),
+        patient: u._id,
+        doctor: d._id,
+        status: { $in: active },
+      }).select("_id")
+    : null;
+  const busy = await patientVisits(u._id, day, moving?._id);
+  const duration = visitLength(d);
+  res.json({
+    slots: result.slots.filter(
+      (s) =>
+        s.status === "available" &&
+        !busy.some((v) => overlaps({ time: s.time, duration }, v)),
+    ),
+  });
 });
 router.put("/doctors/schedule", doctor, async (req, res) => {
   const schedule = scheduleSchema.parse(req.body);
@@ -79,17 +134,28 @@ router.put("/doctors/schedule", doctor, async (req, res) => {
       status: { $in: active },
       date: { $gte: today() },
     })
-      .select("date time")
+      .select("date time duration")
       .lean();
     // A shorter grid could put another patient inside an existing consultation.
     const shortening = d.schedule && schedule.duration < d.schedule.duration;
     for (const a of upcoming) {
-      if (future(a.date, a.time))
-        check(
-          !shortening && generate(schedule, a.date).includes(a.time),
-          409,
-          "Schedule conflicts with " + a.date + " at " + a.time,
-        );
+      const duration = a.duration ?? visitLength(d);
+      const start = instant(a.date, a.time);
+      const now = Date.now();
+      if (start + duration * 60000 <= now) continue;
+      check(
+        start > now,
+        409,
+        "Wait until the current appointment ends before changing your schedule.",
+      );
+      if (a.duration == null)
+        await Appointment.updateOne({ _id: a._id }, { $set: { duration } });
+
+      check(
+        !shortening && generate(schedule, a.date).includes(a.time),
+        409,
+        "Schedule conflicts with " + a.date + " at " + a.time,
+      );
     }
     for (const key of d.blocks) {
       const [day, t] = key.split(" ");
@@ -139,6 +205,7 @@ async function reserve(
   u: Account,
   doctorId: string,
   target: { date: string; time: string },
+  moving?: mongoose.Types.ObjectId,
 ) {
   const d = await lock({ _id: doctorId });
   check(
@@ -157,6 +224,13 @@ async function reserve(
     403,
     "Account suspended",
   );
+  const duration = visitLength(d);
+  const busy = await patientVisits(u._id, target.date, moving);
+  check(
+    !busy.some((v) => overlaps({ time: target.time, duration }, v)),
+    409,
+    "You already have an appointment during this time. Choose another time.",
+  );
   const result = await view(d, target.date);
   check(
     result.slots.some(
@@ -165,18 +239,20 @@ async function reserve(
     409,
     "Slot unavailable. Choose another time.",
   );
+  return duration;
 }
 router.post("/appointments", patient, async (req, res) => {
   const b = booking.parse(req.body),
     u = actor(res);
   const saved = await mongoose.connection.transaction(async () => {
-    await reserve(u, b.doctorId, b);
+    const duration = await reserve(u, b.doctorId, b);
     return Appointment.create({
       patient: u._id,
       doctor: b.doctorId,
       date: b.date,
       time: b.time,
       notes: b.notes,
+      duration,
     });
   });
   res.status(201).json(saved);
@@ -216,8 +292,8 @@ router.patch("/appointments/:id/reschedule", patient, async (req, res) => {
       409,
       "Only upcoming appointments can move",
     );
-    await reserve(u, String(a.doctor), slot);
-    a.set({ ...slot, status: "pending" });
+    const duration = await reserve(u, String(a.doctor), slot, a._id);
+    a.set({ ...slot, duration, status: "pending" });
     return a.save();
   });
   res.json(saved);

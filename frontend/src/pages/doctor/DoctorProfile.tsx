@@ -101,13 +101,17 @@ const DoctorProfile = () => {
     setError("");
     setSuccess("");
     try {
-      if (profile) {
-        await API.put("/doctors/profile", formData);
-      } else {
-        setProfile((await API.post("/doctors/profile", formData)).data);
-      }
-      setSuccess("Profile saved successfully!");
-      setTimeout(() => setSuccess(""), 3000);
+      const { data } = await API.request({
+        method: profile ? "put" : "post",
+        url: "/doctors/profile",
+        data: formData,
+      });
+      setProfile(data);
+      setSuccess(
+        data.reviewRequired
+          ? "Specialization updated. Your profile is awaiting admin approval."
+          : "Profile saved successfully!",
+      );
     } catch (err) {
       const fields = isAxiosError(err) && err.response?.data?.fields;
       const first = FIELDS.find(({ name }) => fields?.[name]);
@@ -158,7 +162,7 @@ const DoctorProfile = () => {
         </h1>
         <p style={{ color: "var(--gray-500)", marginBottom: "2rem" }}>
           {profile
-            ? "Keep your profile details up to date for patients."
+            ? "Changing your specialization requires admin approval again. Your profile will be hidden from search and appointment access will pause until approval."
             : "Complete your profile to start accepting appointments."}
         </p>
 

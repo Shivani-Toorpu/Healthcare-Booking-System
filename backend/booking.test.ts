@@ -1,4 +1,4 @@
-import { it, expect, beforeAll, afterAll } from "vitest";
+import { vi, it, expect, beforeAll, afterAll } from "vitest";
 import request from "supertest";
 import { MongoMemoryReplSet } from "mongodb-memory-server-core";
 import mongoose from "mongoose";
@@ -128,6 +128,7 @@ it("exercises role boundaries, booking races and atomic changes against MongoDB"
     await api
       .put("/api/admin/doctors/" + d.id + "/approve")
       .set(admin.headers)
+      .send({ specialization: profile.specialization })
       .expect(200);
   await book("10:00").expect(409);
   const block = (blocked: boolean, time?: string) =>
@@ -272,7 +273,9 @@ it("keeps a manual block when reopening a full day", () => {
   ).toBe(true);
   calendar.blocks.pop();
   expect(
-    availability(calendar, date, ["09:30"]).slots.map((s) => s.status),
+    availability(calendar, date, [{ time: "09:30", duration: 30 }]).slots.map(
+      (s) => s.status,
+    ),
   ).toEqual(["blocked", "booked", "available", "available"]);
 });
 it("rejects malformed authorization and prevents forged profile fields", async () => {
@@ -327,4 +330,145 @@ it("returns actionable errors together and accepts zero years and fractional fee
       address: "Clinic",
     })
     .expect(200);
+});
+
+const details = {
+  specialization: "Cardiology",
+  experience: 2,
+  fees: 200,
+  phone: "9876543210",
+  address: "Clinic",
+};
+const hours = { ...schedule, breakStart: "", breakEnd: "" };
+async function practice(name: string, duration: number) {
+  const doctor = await register(name, "doctor");
+  const profile = await api
+    .put("/api/doctors/profile")
+    .set(doctor.headers)
+    .send(details)
+    .expect(200);
+  await User.updateOne({ _id: doctor.id }, { isApproved: true });
+  const change = (minutes: number) =>
+    api
+      .put("/api/doctors/schedule")
+      .set(doctor.headers)
+      .send({ ...hours, duration: minutes });
+  await change(duration).expect(204);
+  return { ...doctor, doctorId: profile.body._id, change };
+}
+it("rejects overlapping bookings and moves across doctors, but allows adjacent visits", async () => {
+  const p = await register("overlap");
+  const long = await practice("long", 60),
+    short = await practice("short", 30);
+  const book = (doctorId: string, time: string) =>
+    api.post("/api/appointments").set(p.headers).send({ doctorId, date, time });
+  const first = await book(long.doctorId, "09:00").expect(201);
+  expect(first.body.duration).toBe(60);
+  await book(short.doctorId, "09:00").expect(409);
+  await book(short.doctorId, "09:30").expect(409);
+  const list = await api
+    .get("/api/doctors/" + short.doctorId + "/slots")
+    .query({ date })
+    .set(p.headers)
+    .expect(200);
+  expect(list.body.slots[0].time).toBe("10:00");
+  const second = await book(short.doctorId, "10:00").expect(201);
+  const move = () =>
+    api
+      .patch("/api/appointments/" + second.body._id + "/reschedule")
+      .set(p.headers)
+      .send({ date, time: "09:30" });
+  await move().expect(409);
+  expect((await Appointment.findById(second.body._id))?.time).toBe("10:00");
+  await api
+    .put("/api/appointments/" + first.body._id + "/cancel")
+    .set(p.headers)
+    .expect(200);
+  await move().expect(200);
+  await book(long.doctorId, "09:00").expect(409);
+}, 20000);
+it("serializes simultaneous reservations by one patient with different doctors", async () => {
+  const p = await register("concurrent");
+  const a = await practice("alpha", 60),
+    b = await practice("beta", 30);
+  const book = (doctorId: string, time: string) =>
+    api.post("/api/appointments").set(p.headers).send({ doctorId, date, time });
+  const race = await Promise.all([
+    book(a.doctorId, "09:00"),
+    book(b.doctorId, "09:30"),
+  ]);
+  expect(race.map((r) => r.status).sort()).toEqual([201, 409]);
+}, 20000);
+it("protects an ongoing consultation up to its recorded end", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date(date + "T09:10:00+05:30"));
+    const d = await practice("ongoing", 60);
+    await Appointment.create({
+      doctor: d.doctorId,
+      patient: new mongoose.Types.ObjectId(),
+      date,
+      time: "09:00",
+      duration: 60,
+      status: "confirmed",
+    });
+    await d.change(30).expect(409);
+    vi.setSystemTime(new Date(date + "T10:00:00+05:30"));
+    await d.change(30).expect(204);
+  } finally {
+    vi.useRealTimers();
+  }
+}, 20000);
+it("keeps the original duration on legacy appointments when hours change", async () => {
+  const d = await practice("legacy", 30);
+  const a = await Appointment.create({
+    doctor: d.doctorId,
+    patient: new mongoose.Types.ObjectId(),
+    date,
+    time: "09:00",
+  });
+  await d.change(60).expect(204);
+  expect((await Appointment.findById(a.id))?.duration).toBe(30);
+});
+it("requires a fresh review only for substantive specialization changes", async () => {
+  const admin = await register("reviewer"),
+    p = await register("searcher");
+  await User.updateOne({ _id: admin.id }, { role: "admin" });
+  const d = await practice("review", 30);
+  const edit = (specialization: string) =>
+    api
+      .put("/api/doctors/profile")
+      .set(d.headers)
+      .send({ ...details, specialization, fees: 300 });
+  const see = () => api.get("/api/doctors/" + d.doctorId).set(p.headers);
+  await edit(" cardiology ").expect(200);
+  await see().expect(200);
+  await edit("Dermatology").expect(200);
+  await see().expect(404);
+  await api
+    .post("/api/appointments")
+    .set(p.headers)
+    .send({ doctorId: d.doctorId, date, time: "09:00" })
+    .expect(403);
+  const approve = (specialization: string) =>
+    api
+      .put("/api/admin/doctors/" + d.id + "/approve")
+      .set(admin.headers)
+      .send({ specialization });
+  await approve("Cardiology").expect(409);
+  await approve("Dermatology").expect(200);
+  await see().expect(200);
+}, 20000);
+it("limits failed logins and signup requests separately and returns retry guidance", async () => {
+  const client = request(createApp("limit-test"));
+  for (const [route, limit] of [
+    ["login", 10],
+    ["register", 30],
+  ] as const) {
+    const send = () => client.post("/api/auth/" + route).send({});
+    for (let i = 0; i < limit; i++) await send().expect(400);
+    const result = await send().expect(429);
+    expect(Number(result.headers["retry-after"])).toBeGreaterThan(0);
+    expect(result.body.message).toContain("15 minutes");
+  }
 });

@@ -1,3 +1,4 @@
+import { rateLimit } from "express-rate-limit";
 import express, {
   type ErrorRequestHandler,
   type RequestHandler,
@@ -87,7 +88,18 @@ export function createApp(secret: string) {
       expiresIn: "8h",
     }),
   });
-  app.post("/api/auth/register", async (req, res) => {
+  const authLimit = (limit: number, skipSuccessfulRequests = false) =>
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      limit,
+      skipSuccessfulRequests,
+      standardHeaders: "draft-8",
+      legacyHeaders: false,
+      message: {
+        message: "Too many attempts. Please try again in 15 minutes.",
+      },
+    });
+  app.post("/api/auth/register", authLimit(30), async (req, res) => {
     const input = registration.parse(req.body);
     const user = await User.create({
       ...input,
@@ -95,7 +107,7 @@ export function createApp(secret: string) {
     });
     res.status(201).json(signIn(user));
   });
-  app.post("/api/auth/login", async (req, res) => {
+  app.post("/api/auth/login", authLimit(10, true), async (req, res) => {
     const input = login.parse(req.body);
     const user = await User.findOne({ email: input.email }).select("+password");
     check(
@@ -133,12 +145,31 @@ export function createApp(secret: string) {
     res.json({ _id, name, email, role, isApproved, rejected, suspended });
   });
   const save: RequestHandler = async (req, res) => {
-    const doc = await Doctor.findOneAndUpdate(
-      { user: actor(res)._id },
-      { $set: profile.parse(req.body) },
-      { upsert: true, returnDocument: "after" },
-    );
-    res.json(doc);
+    const input = profile.parse(req.body);
+    const user = actor(res)._id;
+    const saved = await mongoose.connection.transaction(async () => {
+      const previous = await Doctor.findOne({ user }).select("specialization");
+      const changed =
+        !!previous &&
+        previous.specialization.toLowerCase() !==
+          input.specialization.toLowerCase();
+      const doc = await Doctor.findOneAndUpdate(
+        { user },
+        { $set: input },
+        { upsert: true, returnDocument: "after" },
+      );
+      // Write even when already pending so a concurrent approval must retry.
+      if (changed)
+        await User.updateOne(
+          { _id: user },
+          {
+            $set: { isApproved: false, rejected: false },
+            $inc: { revision: 1 },
+          },
+        );
+      return { ...doc.toObject(), reviewRequired: changed };
+    });
+    res.json(saved);
   };
   app
     .route("/api/doctors/profile")
@@ -189,13 +220,23 @@ export function createApp(secret: string) {
     const approved =
       z.enum(["approve", "reject"]).parse(req.params.action) === "approve";
     const key = id.parse(req.params.id);
-    check(await Doctor.exists({ user: key }), 404, "Profile missing");
-    const user = await User.findOneAndUpdate(
-      { _id: key, role: "doctor" },
-      { isApproved: approved, rejected: !approved },
-      { returnDocument: "after" },
-    );
-    check(user, 404, "Doctor missing");
+    const reviewed = z.object({ specialization: z.string() }).parse(req.body);
+    const user = await mongoose.connection.transaction(async () => {
+      const doc = await Doctor.findOne({ user: key }).select("specialization");
+      check(doc, 404, "Profile missing");
+      check(
+        doc.specialization === reviewed.specialization,
+        409,
+        "Specialization changed. Refresh and review the updated profile.",
+      );
+      const account = await User.findOneAndUpdate(
+        { _id: key, role: "doctor" },
+        { isApproved: approved, rejected: !approved },
+        { returnDocument: "after" },
+      );
+      check(account, 404, "Doctor missing");
+      return account;
+    });
     res.json(user);
   });
   app.put("/api/admin/users/:id/access", async (req, res) => {

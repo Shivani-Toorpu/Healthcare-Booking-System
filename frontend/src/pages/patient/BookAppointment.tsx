@@ -14,7 +14,14 @@ export default function BookAppointment() {
     [notes, write] = useState("");
   const path = "/doctors/" + doctorId;
   const doc = useData<Doctor>(path);
-  const view = useData<Availability>(day ? path + "/slots?date=" + day : "");
+  const view = useData<Availability>(
+    day
+      ? path +
+          "/slots?date=" +
+          day +
+          (move ? "&move=" + encodeURIComponent(move) : "")
+      : "",
+  );
   const action = useAction();
   const submit = () =>
     action.run(async () => {
@@ -74,7 +81,10 @@ export default function BookAppointment() {
             {view.loading && <p role="status">Checking availability…</p>}
             {view.data &&
               (!view.data.slots.length ? (
-                <p>No available times. Try another date.</p>
+                <p>
+                  No available times. Times that overlap your appointments are
+                  hidden. Try another date.
+                </p>
               ) : (
                 <div className="choices">
                   {view.data.slots.map((x) => (

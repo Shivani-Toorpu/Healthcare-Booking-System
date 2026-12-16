@@ -59,6 +59,7 @@ const appointment = new Schema(
     doctor: { type: Schema.Types.ObjectId, ref: "Doctor", required: true },
     date: { type: String, required: true },
     time: { type: String, required: true },
+    duration: { type: Number, min: 5, max: 180 },
     status: {
       type: String,
       enum: ["pending", "confirmed", "cancelled", "completed"],

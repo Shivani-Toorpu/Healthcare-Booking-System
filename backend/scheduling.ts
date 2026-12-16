@@ -79,7 +79,19 @@ export type Calendar = {
   availableSlots: { date?: string | null; time?: string | null }[];
   blocks: string[];
 };
-export function availability(doc: Calendar, day: string, booked: string[]) {
+export type VisitWindow = { time: string; duration: number };
+export const visitLength = (doc: Pick<Calendar, "schedule">) =>
+  doc.schedule?.duration ?? 30;
+export function overlaps(a: VisitWindow, b: VisitWindow) {
+  const left = minutes(a.time),
+    right = minutes(b.time);
+  return left < right + b.duration && right < left + a.duration;
+}
+export function availability(
+  doc: Calendar,
+  day: string,
+  booked: VisitWindow[],
+) {
   const times = doc.schedule
     ? generate(doc.schedule, day)
     : Array.from(
@@ -89,7 +101,7 @@ export function availability(doc: Calendar, day: string, booked: string[]) {
             .map((x) => x.time!),
         ),
       ).sort();
-  const taken = new Set(booked),
+  const duration = visitLength(doc),
     blocks = new Set(doc.blocks);
   const closed = blocks.has(day);
   return {
@@ -98,7 +110,7 @@ export function availability(doc: Calendar, day: string, booked: string[]) {
       .filter((t) => future(day, t))
       .map((time) => ({
         time,
-        status: taken.has(time)
+        status: booked.some((visit) => overlaps({ time, duration }, visit))
           ? "booked"
           : closed || blocks.has(day + " " + time)
             ? "blocked"

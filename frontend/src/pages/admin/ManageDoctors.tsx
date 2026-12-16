@@ -4,9 +4,13 @@ import { Page, useAction, useData } from "../../components/shared";
 export default function ManageDoctors() {
   const doctors = useData<Doctor[]>("/admin/doctors");
   const action = useAction();
-  const decide = (id: string, choice: "approve" | "reject") =>
+  const decide = (
+    id: string,
+    choice: "approve" | "reject",
+    specialization: string,
+  ) =>
     action.run(async () => {
-      await API.put("/admin/doctors/" + id + "/" + choice);
+      await API.put("/admin/doctors/" + id + "/" + choice, { specialization });
       doctors.reload();
     }, "Review saved");
   return (
@@ -39,7 +43,7 @@ export default function ManageDoctors() {
               <button
                 disabled={action.busy}
                 className="btn btn-success btn-sm"
-                onClick={() => decide(u._id, "approve")}
+                onClick={() => decide(u._id, "approve", d.specialization)}
               >
                 Approve
               </button>
@@ -48,7 +52,7 @@ export default function ManageDoctors() {
               <button
                 disabled={action.busy}
                 className="btn btn-danger btn-sm"
-                onClick={() => decide(u._id, "reject")}
+                onClick={() => decide(u._id, "reject", d.specialization)}
               >
                 {u.isApproved ? "Revoke" : "Reject"}
               </button>
