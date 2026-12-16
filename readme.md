@@ -1,58 +1,62 @@
-# Healthcare Booking System
+# HealthBook
 
-## Project Overview
-The Healthcare Booking System is a full-stack web application built using the MERN stack — MongoDB, Express.js, React.js, and Node.js. The goal of the project was to develop a platform where patients can book appointments with doctors, doctors can manage their availability, and an admin can oversee the entire platform. The frontend was scaffolded using Vite for faster development, and the database was hosted on MongoDB Atlas as a cloud solution.
+Patients can search by doctor or specialty, request a time and reschedule a visit. Doctors set weekly hours and block exceptions. Administrators review profiles and manage access.
 
-## Tech Stack
-- **Frontend**: React.js, Vite, React Router DOM v6
-- **Backend**: Node.js, Express.js
-- **Database**: MongoDB Atlas, Mongoose
-- **Authentication**: JSON Web Tokens (JWT), bcryptjs
+[![HealthBook checks](https://github.com/Shivani-Toorpu/Healthcare-Booking-System/actions/workflows/ci.yml/badge.svg?branch=codex%2Fhealthbook)](https://github.com/Shivani-Toorpu/Healthcare-Booking-System/actions/workflows/ci.yml)
 
-## Features
+![HealthBook landing page with specialty filters](docs/screenshots/landing.png)
 
-### Patient Features
-- Register and log in, redirecting to a personalized dashboard.
-- Browse all doctors with a live search filter by name or specialization.
-- View doctor profiles and available (unbooked) time slots.
-- Book an appointment by selecting a slot and adding optional notes.
-- View all personal appointments with status indicators.
-- Cancel any pending appointment (automatically freeing up the slot).
+[Mobile view](docs/screenshots/mobile.png) · [Patient and doctor registration](docs/screenshots/register.png)
 
-### Doctor Features
-- Register and log in, redirecting to a doctor dashboard.
-- Set up and update profile (specialization, experience, fees, phone, clinic address).
-- Add available time slots by selecting dates and times.
-- View all appointments booked by patients.
-- Confirm or cancel pending appointments.
+## How a booking works
 
-### Admin Features
-- Secure admin account creation via a one-time setup route.
-- Dashboard to manage the platform.
-- View all registered doctors with their approval status and approve or revoke them.
-- View all registered users across all roles and delete any non-admin user.
-- View all appointments across the entire platform, fully populated with patient and doctor details.
+1. React requests a doctor's availability for one date. Express validates the request with Zod. The scheduler generates slots from weekly hours in India Standard Time using date-fns, then filters breaks, individual blocks, days off and active reservations.
+2. When a patient selects a time, the server checks it again inside a MongoDB transaction. Calendar edits and bookings write to the same doctor document so concurrent changes can be retried against a fresh snapshot.
+3. A partial unique index permits one active reservation per doctor, date and start time. A conflict returns HTTP 409. Rescheduling updates the original appointment in the transaction, so a failed move leaves the original time reserved.
+4. The doctor confirms or cancels the request. The server checks the signed JWT, current account status, role and appointment ownership before permitting a change. Admin summaries exclude consultation notes.
 
-## Backend Architecture
-The backend is a REST API running on port 5000. It is structured into separate folders for configuration, controllers, middleware, models, and routes — following a clean MVC-like architecture.
+**Stack** · TypeScript, React, Vite, Node.js, Express, Mongoose, MongoDB, bcrypt, JWT, Zod, date-fns, Vitest, Supertest and GitHub Actions.
 
-- **Authentication**: Handled using JSON Web Tokens (expires in 7 days). Passwords are hashed using bcryptjs (salt round of 10).
-- **Middleware**: A `protect` middleware verifies tokens, and an `authorizeRoles` middleware restricts access based on role.
-- **Models**:
-  - `User`: Stores name, email, hashed password, role, and approval flag.
-  - `Doctor`: References the User and stores professional details and an embedded `availableSlots` array.
-  - `Appointment`: References the patient (User) and doctor (Doctor), with date, time, status, and notes.
+This portfolio app is for fictional data. It has no public deployment yet.
 
-### API Routes
-- `/api/auth`: Registration and login.
-- `/api/doctors`: Doctor profile management, fetching doctor lists, and managing time slots.
-- `/api/appointments`: Booking, fetching, updating status, and cancelling.
-- `/api/admin`: Platform-wide user and appointment management, doctor approval.
+## Run locally with MongoDB Atlas
 
-## Frontend Architecture
-The frontend is built with React.js using Vite and runs on port 5173.
+Use Node.js 24. From the project root, install dependencies once.
 
-- **State & Auth Management**: A global `AuthContext` (React Context API) stores user data and tokens in state and `localStorage` for session persistence.
-- **Routing**: Handled by React Router DOM v6. A custom `ProtectedRoute` component ensures role-based access control, redirecting unauthorized users to `/login` or `/unauthorized`.
-- **API Integration**: Axios is configured with a base URL, and an interceptor automatically attaches the `Authorization: Bearer <token>` header to all outgoing requests.
-- **UI/UX**: The UI is responsive, utilizing CSS grid (`auto-fit` and `minmax`). Consistent navigation with role-appropriate links. Clean separation of concerns and sensitive config stored in `.env`.
+```powershell
+npm ci --prefix backend
+npm ci --prefix frontend
+```
+
+Configure the database before starting either server.
+
+1. Use a MongoDB replica set or Atlas cluster supporting transactions and partial indexes with $in (MongoDB 6+). A standalone mongod cannot run booking transactions.
+2. If you do not already have backend/.env, copy backend/.env.example to that path. Set MONGO_URI including the database name and a private random JWT_SECRET. Keep the file out of Git.
+3. In two terminals at the project root, run `npm run dev --prefix backend` and `npm run dev --prefix frontend`. Open [HealthBook](http://localhost:5173/) once the API reports readiness. Vite proxies /api to localhost:5000. For separate hosts, set VITE_API_URL including /api at frontend build time and FRONTEND_ORIGIN on the backend.
+4. To create an administrator, set ADMIN_EMAIL and ADMIN_PASSWORD temporarily in the backend shell and run `npm run admin`. Use a unique email and a password of at least 12 characters and at most 72 UTF-8 bytes. Clear those variables afterwards. There is no public admin registration endpoint.
+5. Register a doctor and complete the profile before scheduling. Admins review completed profiles. Pending doctors may prepare hours, but only approved, active doctors appear to patients. Suspending an account invalidates existing tokens and preserves appointment history.
+6. For a production-style local build run `npm run build` in each folder, then `npm start` in backend and `npm run preview` in frontend.
+
+### Atlas DNS troubleshooting
+
+If the local DNS resolver refuses or times out on Atlas SRV lookups, set `MONGO_DNS_FALLBACK=8.8.8.8,8.8.4.4` in `backend/.env` and restart the backend. HealthBook first tries the system resolver. On a resolver failure it uses the configured DNS servers for Node DNS record queries in that process only. These example addresses belong to Google Public DNS. Leave the variable empty to disable the fallback. For a missing hostname, check the cluster status and connection string in Atlas.
+
+### Existing installations
+
+Back up the database and test on a copy first. Startup creates a unique doctor profile index per user and a unique active appointment index per doctor, date and time. Resolve duplicates before startup. Review existing admin accounts and normalize legacy email addresses to lowercase. Sign in again after upgrading. Legacy manually listed slots in YYYY-MM-DD and HH:mm format remain readable until the first recurring schedule is saved. Active appointments determine occupancy. Reconcile any legacy flags that disagree with appointments before switching.
+
+## Booking rules
+
+- A weekly schedule uses selected weekdays, one working window, a fixed consultation length of 5–180 minutes and an optional break. The server computes times for the requested IST date. A candidate must fit fully inside the working window and must not overlap the break. Times in the past, active reservations and date-specific blocks are excluded.
+- Blocking a day preserves individual blocks. Existing upcoming visits prevent conflicting schedule edits and blocks. Reopen a day before removing its individual blocks. Shorter consultations require clearing upcoming reservations and future time-specific blocks first.
+- A booking starts pending. Its doctor can confirm it, cancel it or complete a confirmed visit once it starts. Patients can cancel or move their own upcoming active appointments. A move keeps the same doctor and returns the visit to pending for confirmation.
+- Booking, moving, editing hours and blocking serialize on a doctor document inside MongoDB transactions. A partial unique index on doctor, date and time protects pending and confirmed appointments. A failed move rolls back. Cancellation frees availability by changing status, with no separate slot flag to reset.
+- Administrators can review profiles, suspend or reactivate access and see counts and appointment summaries. Summaries omit patient notes. Suspension does not automatically reassign existing visits.
+
+## Verification
+
+Run `npm test` in backend. The concurrent booking test expects exactly one HTTP 201 and nine HTTP 409 responses for ten requests competing for the same appointment. Tests download a local MongoDB binary on first use and run separately from Atlas. Vitest and Supertest exercise an isolated MongoDB replica set, including ten competing requests for one slot, booking against a simultaneous block, ownership checks, cancellation, failed moves, account suspension and completion. The concurrency test checks correctness under contention, not throughput.
+
+Run `npm run lint` in frontend. GitHub Actions builds both packages, runs frontend lint and executes backend tests on pushes and pull requests.
+
+See [slot calculations](backend/scheduling.ts), [transactional booking routes](backend/routes/booking.ts), [schemas and indexes](backend/models/index.ts) and [tests](backend/booking.test.ts).

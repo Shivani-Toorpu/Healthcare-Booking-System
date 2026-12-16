@@ -5,7 +5,7 @@
 /* --- CSS Custom Properties (Tokens) --- */
 :root {
   /* Primary Brand */
-  --primary: #0284c7;
+  --primary: #036fa7;
   --primary-dark: #0369a1;
   --primary-darker: #075985;
   --primary-light: #e0f2fe;
@@ -14,7 +14,7 @@
   --accent-light: #cffafe;
 
   /* Semantic Colors */
-  --success: #059669;
+  --success: #047857;
   --success-bg: #ecfdf5;
   --success-border: #a7f3d0;
   --warning: #d97706;
@@ -37,7 +37,8 @@
   --gray-900: #0f172a;
 
   /* Typography */
-  --font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-family:
+    "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-size-xs: 0.75rem;
   --font-size-sm: 0.875rem;
   --font-size-base: 1rem;
@@ -68,7 +69,7 @@
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.06);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.08);
-  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.10);
+  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.1);
   --shadow-xl: 0 16px 48px rgba(0, 0, 0, 0.12);
   --shadow-primary: 0 4px 20px rgba(2, 132, 199, 0.25);
 
@@ -82,7 +83,9 @@
 }
 
 /* --- Global Reset --- */
-*, *::before, *::after {
+*,
+*::before,
+*::after {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
@@ -125,7 +128,9 @@ button {
   outline: none;
 }
 
-input, textarea, select {
+input,
+textarea,
+select {
   font-family: var(--font-family);
   font-size: var(--font-size-base);
   outline: none;
@@ -318,7 +323,9 @@ input, textarea, select {
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
   border: 1px solid var(--gray-100);
-  transition: box-shadow var(--transition-base), transform var(--transition-base);
+  transition:
+    box-shadow var(--transition-base),
+    transform var(--transition-base);
 }
 
 .card-hover:hover {
@@ -355,7 +362,9 @@ input, textarea, select {
   font-size: var(--font-size-base);
   color: var(--gray-800);
   background: #fff;
-  transition: border-color var(--transition-base), box-shadow var(--transition-base);
+  transition:
+    border-color var(--transition-base),
+    box-shadow var(--transition-base);
   width: 100%;
 }
 
@@ -375,7 +384,9 @@ input, textarea, select {
   font-size: var(--font-size-base);
   color: var(--gray-800);
   background: #fff;
-  transition: border-color var(--transition-base), box-shadow var(--transition-base);
+  transition:
+    border-color var(--transition-base),
+    box-shadow var(--transition-base);
   width: 100%;
   min-height: 110px;
   resize: vertical;
@@ -516,8 +527,12 @@ input, textarea, select {
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes slideInLeft {
@@ -543,23 +558,41 @@ input, textarea, select {
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.6; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.6;
+  }
 }
 
 @keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-10px); }
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
 }
 
 @keyframes gradientShift {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
 }
 
 .animate-fadeInUp {
@@ -678,7 +711,7 @@ input, textarea, select {
 }
 
 .welcome-banner::before {
-  content: '';
+  content: "";
   position: absolute;
   top: -40px;
   right: -40px;
@@ -689,7 +722,7 @@ input, textarea, select {
 }
 
 .welcome-banner::after {
-  content: '';
+  content: "";
   position: absolute;
   bottom: -60px;
   right: 120px;
@@ -720,11 +753,15 @@ input, textarea, select {
 
 /* --- Responsive --- */
 @media (max-width: 768px) {
-  .container, .container-sm, .container-md {
+  .container,
+  .container-sm,
+  .container-md {
     padding: 0 var(--spacing-md);
   }
 
-  .page-content, .page-content-sm, .page-content-md {
+  .page-content,
+  .page-content-sm,
+  .page-content-md {
     padding: var(--spacing-lg) var(--spacing-md);
   }
 
@@ -749,5 +786,196 @@ input, textarea, select {
   .nav-link {
     padding: 0.4rem 0.6rem;
     font-size: 0.8rem;
+  }
+}
+.booking h1 {
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  margin-bottom: 1.35rem;
+}
+.booking p {
+  color: var(--gray-600);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.booking .calendar-layout,
+.time-grid,
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+  align-items: start;
+}
+.booking .panel {
+  padding: clamp(1rem, 3vw, 2rem);
+  display: grid;
+  gap: 1.1rem;
+  min-width: 0;
+}
+.booking .panel h2 {
+  font-size: 1.2rem;
+}
+.booking label {
+  font-size: 0.88rem;
+  font-weight: 600;
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.booking input {
+  min-width: 0;
+}
+.choices,
+.actions,
+.booking .item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.choices button {
+  border: 1px solid var(--gray-300);
+  border-radius: 10px;
+  padding: 0.7rem;
+  background: white;
+  font: inherit;
+  font-weight: 600;
+  color: var(--gray-700);
+  text-transform: capitalize;
+  cursor: pointer;
+}
+.choices button[aria-pressed="true"],
+.choices button:hover:enabled {
+  color: white;
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.choices button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.booking .item {
+  justify-content: space-between;
+  padding: 1.3rem;
+  margin-top: 1rem;
+  overflow-wrap: anywhere;
+}
+.metrics {
+  grid-template-columns: repeat(4, 1fr);
+  margin-bottom: 1.5rem;
+  max-width: 900px;
+}
+.metrics div {
+  padding: 1rem;
+  text-transform: capitalize;
+}
+.metrics strong {
+  display: block;
+  font-size: 1.6rem;
+  color: var(--primary);
+}
+@media (max-width: 800px) {
+  .booking .calendar-layout {
+    grid-template-columns: 1fr;
+  }
+  .metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+  .navbar-inner {
+    min-width: 0;
+    gap: 1rem;
+  }
+  .navbar-links {
+    display: flex;
+    overflow-x: auto;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .navbar-links button {
+    flex-shrink: 0;
+  }
+}
+@media (max-width: 760px) {
+  .auth-layout {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .auth-layout > div:first-child {
+    display: none !important;
+  }
+  .auth-layout > div:last-child {
+    padding: 1.5rem !important;
+  }
+}
+
+:focus-visible {
+  outline: 3px solid #0871aa;
+  outline-offset: 4px;
+}
+a.card {
+  color: inherit;
+  text-decoration: none;
+}
+.search-intent {
+  background: var(--primary-lighter);
+  color: var(--primary-darker);
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  margin-bottom: 1rem;
+}
+.booking .item strong,
+.booking .panel h2 {
+  overflow-wrap: anywhere;
+}
+.booking .item > div {
+  min-width: 0;
+}
+.visit-status {
+  display: inline-block;
+  background: var(--gray-100);
+  padding: 0.1rem 0.6rem;
+  font-size: 0.8rem;
+  border-radius: 99px;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+.visit-status.pending {
+  background: #fff2cf;
+  color: #894005;
+}
+.visit-status.confirmed {
+  background: #dbf8ed;
+  color: #006345;
+}
+.visit-status.cancelled {
+  background: #ffe7e7;
+  color: #a61b1b;
+}
+.visit-status.completed {
+  background: #e4f3ff;
+  color: #105684;
+}
+@media (max-width: 460px) {
+  .time-grid {
+    grid-template-columns: 1fr;
+  }
+  .grid-2,
+  .grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (max-width: 760px) {
+  .auth-logo {
+    display: flex !important;
   }
 }
